@@ -14,6 +14,7 @@ import org.nrg.xft.exception.InvalidValueException;
 import org.nrg.xsync.pojo.WhitelistSitePojo;
 import org.nrg.xsync.pojo.XsyncSitePreferencesPojo;
 import org.nrg.xsync.services.local.WhitelistXsyncSiteService;
+import org.nrg.xsync.transport.AsperaXarSender;
 import org.nrg.xsync.transport.SiteTransportPolicy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,6 +37,7 @@ public class XsyncSitePreferencesBean extends AbstractPreferenceBean implements 
 	@Autowired
 	public XsyncSitePreferencesBean(final NrgPreferenceService preferenceService, final ConfigPaths configFolderPaths, SerializerService serializerService, WhitelistXsyncSiteService whitelistXsyncSitesService) {
 		super(preferenceService, configFolderPaths);
+        this.preferenceService = preferenceService;
         this.serializerService = serializerService;
         this.whitelistXsyncSitesService = whitelistXsyncSitesService;
 		addInitialWhitelistSitesToPreferences();
@@ -59,11 +61,17 @@ public class XsyncSitePreferencesBean extends AbstractPreferenceBean implements 
 
 	private static final String DEFAULT_SYNC_MAX_UNCOMPRESSED_FILESIZE = "-1" ; //All files no limits
 
+	/** Legacy site preferences replaced by {@code enabledTransports}. */
+	static final String LEGACY_ASPERA_ENABLED = "asperaEnabled";
+	static final String LEGACY_HTTPS_ENABLED = "httpsEnabled";
+
+	private final NrgPreferenceService preferenceService;
 	final SerializerService serializerService;
 	final WhitelistXsyncSiteService whitelistXsyncSitesService;
 
 	public XsyncSitePreferencesBean(final NrgPreferenceService preferenceService, SerializerService serializerService, WhitelistXsyncSiteService whitelistXsyncSitesService) {
 		super(preferenceService);
+        this.preferenceService = preferenceService;
         this.serializerService = serializerService;
         this.whitelistXsyncSitesService = whitelistXsyncSitesService;
 		addInitialWhitelistSitesToPreferences();
@@ -178,6 +186,46 @@ public class XsyncSitePreferencesBean extends AbstractPreferenceBean implements 
 			enabledTransports.remove(transportId);
 		}
 		setEnabledTransports(enabledTransports);
+	}
+
+	@Override
+	protected void postProcessPreferences() {
+		super.postProcessPreferences();
+		migrateLegacyTransportPreferences(preferenceService, getToolId(), this);
+	}
+
+	/**
+	 * Carries the legacy site {@code asperaEnabled} setting into
+	 * {@code enabledTransports}, then deletes the legacy {@code asperaEnabled}
+	 * and {@code httpsEnabled} preferences so this runs once. If Aspera cannot
+	 * be enabled, the legacy preferences are kept to retry on next startup.
+	 * Failures are logged, not thrown, so they cannot block startup.
+	 *
+	 * @param service the preference service holding the legacy preferences
+	 * @param toolId  the tool id the legacy preferences are stored under
+	 * @param prefs   the bean that records site transport enablement
+	 */
+	static void migrateLegacyTransportPreferences(final NrgPreferenceService service, final String toolId,
+												  final XsyncSitePreferencesBean prefs) {
+		try {
+			if (Boolean.parseBoolean(service.getPreferenceValue(toolId, LEGACY_ASPERA_ENABLED))) {
+				prefs.setTransportEnabled(AsperaXarSender.TRANSPORT_ID, true);
+				if (!prefs.isTransportEnabled(AsperaXarSender.TRANSPORT_ID)) {
+					_log.error("Could not carry the legacy site '{}' setting forward; will retry on next startup.",
+							LEGACY_ASPERA_ENABLED);
+					return;
+				}
+				_log.info("Enabled the '{}' transport site-wide from the legacy '{}' preference.",
+						AsperaXarSender.TRANSPORT_ID, LEGACY_ASPERA_ENABLED);
+			}
+			for (final String legacy : List.of(LEGACY_ASPERA_ENABLED, LEGACY_HTTPS_ENABLED)) {
+				if (service.hasPreference(toolId, legacy)) {
+					service.deletePreference(toolId, legacy);
+				}
+			}
+		} catch (InvalidPreferenceName | RuntimeException e) {
+			_log.error("Could not migrate legacy site transport preferences.", e);
+		}
 	}
 
 	/**

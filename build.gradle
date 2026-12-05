@@ -167,12 +167,16 @@ dependencies {
 
     testImplementation "org.junit.jupiter:junit-jupiter"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+    testImplementation "org.mockito:mockito-core"
+    testImplementation "org.mockito:mockito-junit-jupiter"
     // Tests compile against framework types (e.g. SerializerService).
     testImplementation "org.nrg:framework"
 }
 
 test {
     useJUnitPlatform()
+    // Mockito's inline mock maker attaches an agent at runtime; JDK 21 warns unless allowed.
+    jvmArgs '-XX:+EnableDynamicAgentLoading'
 }
 
 configurations {

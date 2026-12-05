@@ -21,6 +21,9 @@ import org.springframework.stereotype.Component;
 @Component
 public class AsperaXarSender implements XarSender {
 
+    /** This transport's {@link #transportId()}. */
+    public static final String TRANSPORT_ID = "aspera";
+
     private static final int ASPERA_RETRY = 1;
 
     private final AsperaClient _aspera;
@@ -39,7 +42,7 @@ public class AsperaXarSender implements XarSender {
 
     @Override
     public String transportId() {
-        return "aspera";
+        return TRANSPORT_ID;
     }
 
     @Override
