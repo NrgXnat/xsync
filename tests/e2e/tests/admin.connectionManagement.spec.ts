@@ -4,11 +4,8 @@
  * Covers PLUGINS-234 (site admins choose which transfer types are available)
  * and PLUGINS-235 (Aspera disappears from the UI when it is not enabled).
  *
- * The Aspera switch drives the site-wide transport-enablement gate the resolver
- * consults (.../xsyncSitePreferences/transportEnabled/aspera). HTTPS is the
- * always-on baseline and has no toggle: there is nothing to lock, so the tests
- * only verify Aspera's enable state and the visibility of the Aspera Server
- * Defaults tab.
+ * The Aspera switch drives transportEnabled/aspera; HTTPS is always on and has
+ * no toggle.
  */
 import { test, expect } from '@playwright/test';
 import { XsyncApi } from '../lib/api';

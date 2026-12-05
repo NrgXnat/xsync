@@ -306,6 +306,7 @@ public class XsyncExperimentTransfer {
         _syncStatusService.registerCurrentExperiment(_localProject.getId(), orig.getLabel(), orig.getXSIType());
         final RemoteConnectionHandler remoteConnectionHandler = new RemoteConnectionHandler(_jdbcTemplate, _queryResultUtil);
         final RemoteConnection connection = remoteConnectionHandler.getConnection(projectSyncConfiguration.getProject().getId(), projectSyncConfiguration.getProjectSyncConfigurationFromDB().getSyncinfo().getRemoteUrl());
+        connection.setRemoteProjectId(projectSyncConfiguration.getProjectSyncConfigurationFromDB().getSyncinfo().getRemoteProjectId());
         final ExperimentSyncItem expSyncItem = new ExperimentSyncItem(orig.getId(), orig.getLabel());
         expSyncItem.setRemoteLabel(target.getLabel());
         expSyncItem.setSyncStatus(XsyncUtils.SYNC_STATUS_BEGINNING);
@@ -504,10 +505,8 @@ public class XsyncExperimentTransfer {
     }
 
     /**
-     * Send a XAR to the destination using the transport method configured for
-     * the project (HTTPS by default; Aspera when enabled). Transport selection
-     * and any fallback are handled by the resolved
-     * {@link org.nrg.xsync.transport.XarSender}.
+     * Sends a XAR via the transport {@link XarSenderResolver} selects for this
+     * destination.
      *
      * @param connection the remote connection to the destination XNAT
      * @param xar        the XAR file to send
@@ -516,10 +515,6 @@ public class XsyncExperimentTransfer {
      */
     private RemoteConnectionResponse sendXar(final RemoteConnection connection, final File xar) throws Exception {
         final String projectId = _localProject.getId();
-        // Tag the connection with its destination's remote project id so the
-        // transport can resolve per-destination config keyed on (url, remoteProjectId).
-        connection.setRemoteProjectId(
-                projectSyncConfiguration.getProjectSyncConfigurationFromDB().getSyncinfo().getRemoteProjectId());
         return _xarSenderResolver.resolve(projectId, connection).send(projectId, connection, xar);
     }
 

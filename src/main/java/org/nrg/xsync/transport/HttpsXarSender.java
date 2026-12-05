@@ -25,7 +25,7 @@ public class HttpsXarSender implements XarSender {
 
     @Override
     public String transportId() {
-        return "https";
+        return SiteTransportPolicy.BASELINE_TRANSPORT_ID;
     }
 
     @Override
@@ -38,15 +38,13 @@ public class HttpsXarSender implements XarSender {
         return "Standard HTTPS transfer. Always enabled; the fallback for every destination.";
     }
 
-    /** The guaranteed fallback: lowest possible priority, so every other sender is tried first. */
     @Override
     public int priority() {
         return Integer.MIN_VALUE;
     }
 
     /**
-     * HTTPS is always available, so it supports every destination. It is the
-     * resolver's default and every other sender's fallback.
+     * Always supports; the lowest priority makes it the universal fallback.
      *
      * @param projectId  the local project id (unused)
      * @param connection the destination connection (unused)

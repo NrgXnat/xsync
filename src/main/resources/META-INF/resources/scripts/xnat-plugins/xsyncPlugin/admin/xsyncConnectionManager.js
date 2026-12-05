@@ -33,11 +33,7 @@ XNAT.plugin.xsync = getObject(XNAT.plugin.xsync || {});
     var xsyncConnectionManager;
     XNAT.plugin.xsync.xsyncConnectionManager = xsyncConnectionManager = getObject(XNAT.plugin.xsync.xsyncConnectionManager || {});
 
-    // The panel is data-driven: it fetches the registered transports and renders a
-    // switchbox per transport, each wired to the site-wide enablement gate the
-    // resolver consults (.../xsyncSitePreferences/transportEnabled/{id}). A new
-    // transport plugin gets its toggle automatically, with no change here. The
-    // baseline transport (HTTPS) is rendered checked and disabled.
+    // One switchbox per registered transport (from /transports); the baseline is shown on and locked.
     var TRANSPORTS_URL = '/xapi/xsyncSitePreferences/transports';
     var ASPERA_TRANSPORT_ID = 'aspera';
 
@@ -45,8 +41,7 @@ XNAT.plugin.xsync = getObject(XNAT.plugin.xsync || {});
         return '/xapi/xsyncSitePreferences/transportEnabled/' + transportId;
     }
 
-    // Aspera-specific: the Aspera Server Defaults tab is only relevant when Aspera
-    // is enabled, so it is revealed/hidden with the Aspera toggle.
+    // The Aspera Server Defaults tab is shown only while Aspera is enabled.
     xsyncConnectionManager.setAsperaDefaultsVisibility = function(enabled) {
         if (enabled) {
             $("a[title='Aspera Server Defaults']").parent().removeClass('hidden');
@@ -55,7 +50,7 @@ XNAT.plugin.xsync = getObject(XNAT.plugin.xsync || {});
         }
     }
 
-    xsyncConnectionManager.setTransportEnabled = function(transportId, enabled) {
+    xsyncConnectionManager.setTransportEnabled = function(transportId, enabled, $input) {
         XNAT.xhr.put({
             url: restUrl(transportEnabledUrl(transportId)),
             async: false,
@@ -63,23 +58,24 @@ XNAT.plugin.xsync = getObject(XNAT.plugin.xsync || {});
             data: JSON.stringify(enabled),
             success: function () {
                 XNAT.ui.banner.top(2000, 'Updated ' + transportId + ' enabled preference.', 'success');
+                if (transportId === ASPERA_TRANSPORT_ID) {
+                    xsyncConnectionManager.setAsperaDefaultsVisibility(enabled);
+                }
             },
             fail: function (e) {
+                if ($input) {
+                    $input.prop('checked', !enabled);
+                }
                 XNAT.ui.banner.top(2000, 'Could not update ' + transportId + ' enabled preference: ' + e.responseText, 'error');
             }
         });
-        if (transportId === ASPERA_TRANSPORT_ID) {
-            xsyncConnectionManager.setAsperaDefaultsVisibility(enabled);
-        }
     }
 
     xsyncConnectionManager.renderTransports = function(transports) {
         var $container = $('#xsync-transports').empty();
         (transports || []).forEach(function(transport) {
             var inputId = transport.id + '-enabled';
-            // $.append accepts an element or an HTML string, so this is robust to
-            // what the switchbox spawner returns.
-            $container.append(XNAT.ui.panel.input.switchbox({
+            var $switchbox = $(XNAT.ui.panel.input.switchbox({
                 id: inputId,
                 name: transport.id + 'Enabled',
                 label: transport.displayName,
@@ -87,15 +83,15 @@ XNAT.plugin.xsync = getObject(XNAT.plugin.xsync || {});
                 onText: 'Enabled',
                 offText: 'Disabled'
             }));
+            $container.append($switchbox);
 
-            var $input = $('#' + inputId);
+            var $input = $switchbox.find('input[type=checkbox]');
             $input.prop('checked', transport.enabled === true);
             if (transport.baseline) {
-                // The baseline transport is always on and cannot be disabled.
                 $input.prop('disabled', true);
             } else {
                 $input.on('change', function() {
-                    xsyncConnectionManager.setTransportEnabled(transport.id, this.checked);
+                    xsyncConnectionManager.setTransportEnabled(transport.id, this.checked, $input);
                 });
             }
 

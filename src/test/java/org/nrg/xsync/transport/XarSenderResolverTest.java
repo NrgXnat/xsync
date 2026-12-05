@@ -13,16 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.nrg.xsync.connection.RemoteConnection;
 import org.nrg.xsync.connection.RemoteConnectionResponse;
 
-/**
- * Unit tests for {@link XarSenderResolver} as a priority-ordered registry over
- * injected {@link XarSender} beans (the transport SPI). Verifies that selection
- * follows {@link XarSender#priority()} regardless of registration order, that
- * {@code supports} and site-level {@link SiteTransportPolicy} enablement gate
- * the choice, and that the lowest-priority always-on sender is the fallback.
- *
- * <p>{@code fast} is a stand-in for a high-priority, plugin-contributed transport
- * (it outranks Aspera and HTTPS).</p>
- */
+/** Unit tests for {@link XarSenderResolver} transport selection. */
 class XarSenderResolverTest {
 
     /** Policy that permits every transport (all transports enabled). */
@@ -60,6 +51,7 @@ class XarSenderResolverTest {
 
     @Test
     void picksHighestPriorityThatSupports() {
+        // 'fast' stands in for a plugin-contributed transport that outranks Aspera.
         final FakeSender fast = new FakeSender("fast", 200, true);
         final FakeSender aspera = new FakeSender("aspera", 100, true);
         // Deliberately shuffled registration order; priority must decide.
@@ -107,6 +99,23 @@ class XarSenderResolverTest {
         assertSame(fast, new XarSenderResolver(List.of(fast, aspera, HTTPS), ALL_ENABLED).resolve("p", null));
         assertSame(fast, new XarSenderResolver(List.of(HTTPS, aspera, fast), ALL_ENABLED).resolve("p", null));
         assertSame(fast, new XarSenderResolver(List.of(aspera, fast, HTTPS), ALL_ENABLED).resolve("p", null));
+    }
+
+    @Test
+    void equalPrioritiesBreakTiesByTransportId() {
+        final FakeSender beta = new FakeSender("beta", 50, true);
+        final FakeSender alpha = new FakeSender("alpha", 50, true);
+        assertSame(alpha, new XarSenderResolver(List.of(beta, alpha, HTTPS), ALL_ENABLED).resolve("p", null));
+        assertSame(alpha, new XarSenderResolver(List.of(alpha, beta, HTTPS), ALL_ENABLED).resolve("p", null));
+    }
+
+    @Test
+    void rejectsDuplicateTransportIds() {
+        final List<XarSender> senders = List.of(
+                new FakeSender("aspera", 100, true), new FakeSender("aspera", 10, true), HTTPS);
+        final IllegalStateException e = assertThrows(IllegalStateException.class,
+                () -> new XarSenderResolver(senders, ALL_ENABLED));
+        assertTrue(e.getMessage().contains("aspera"), e.getMessage());
     }
 
     @Test

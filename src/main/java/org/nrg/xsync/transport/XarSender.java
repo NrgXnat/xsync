@@ -29,22 +29,16 @@ public interface XarSender {
     boolean supports(String projectId, RemoteConnection connection);
 
     /**
-     * A stable identifier for this transport (e.g. {@code "https"},
-     * {@code "aspera"}), used by {@link XarSenderResolver} to consult site-level
-     * enablement ({@link SiteTransportPolicy}). Must be unique across registered
-     * transports and stable across releases (it keys the enablement setting).
+     * Stable, unique id (e.g. {@code "aspera"}). Keys site enablement
+     * ({@link SiteTransportPolicy}), so it must not change across releases.
      *
      * @return the transport id
      */
     String transportId();
 
     /**
-     * Selection priority: {@link XarSenderResolver} consults registered senders
-     * highest-priority first and uses the first whose
-     * {@link #supports(String, RemoteConnection)} is true. The default HTTPS
-     * transport uses the lowest priority so it is always the final fallback.
-     * Ordering is explicit (not plugin load order), so a transport contributed
-     * by another plugin slots in deterministically.
+     * Selection priority; higher is tried first. Ties break by
+     * {@link #transportId()}. HTTPS uses {@code Integer.MIN_VALUE}.
      *
      * @return the selection priority; higher wins
      */
@@ -53,10 +47,8 @@ public interface XarSender {
     }
 
     /**
-     * A human-readable name for this transport, used to label its site-wide
-     * enable control in the admin UI (e.g. {@code "Aspera"}). Defaults to the
-     * {@link #transportId()} so a transport that does not supply one still
-     * renders.
+     * Label for this transport's site-wide enable control in the admin UI.
+     * Defaults to {@link #transportId()}.
      *
      * @return the display name
      */
@@ -65,8 +57,7 @@ public interface XarSender {
     }
 
     /**
-     * Optional help text shown beside this transport's enable control in the
-     * admin UI. Defaults to empty.
+     * Help text shown beside this transport's enable control. Defaults to empty.
      *
      * @return the description, or an empty string
      */

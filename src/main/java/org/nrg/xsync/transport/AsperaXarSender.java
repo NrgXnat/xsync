@@ -3,7 +3,7 @@ package org.nrg.xsync.transport;
 import java.io.File;
 
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.nrg.xsync.aspera.AsperaClient;
 import org.nrg.xsync.aspera.AsperaProjectPrefs;
 import org.nrg.xsync.connection.RemoteConnection;
@@ -52,65 +52,56 @@ public class AsperaXarSender implements XarSender {
         return "Use Aspera for transfers. Requires a valid Aspera server to receive files, and Aspera must also be configured and enabled for each project.";
     }
 
-    /** When enabled, preferred over the HTTPS fallback; a higher value than HTTPS's minimum. */
     @Override
     public int priority() {
         return 100;
     }
 
     /**
-     * Aspera supports a project only when it is enabled and fully configured
-     * (node URL and user present); otherwise the project uses HTTPS. Aspera
-     * config is project-scalar, so the destination {@code connection} is not
-     * consulted.
+     * True when Aspera is enabled and has a node URL and user for the project.
+     * Aspera config is per project, so {@code connection} is ignored.
      *
      * @param projectId  the local (source) project id
-     * @param connection the destination connection (unused; Aspera is project-scalar)
+     * @param connection the destination connection (unused)
      * @return {@code true} if Aspera is enabled and configured for the project
      */
     @Override
     public boolean supports(final String projectId, final RemoteConnection connection) {
         if (!Boolean.TRUE.equals(_asperaProjectPrefs.getAsperaEnabled(projectId))) {
-            log.info("Using HTTPS for the data transfer method.");
             return false;
         }
-        final String node = _asperaProjectPrefs.getAsperaNodeUrl(projectId);
-        final String aUser = _asperaProjectPrefs.getAsperaNodeUser(projectId);
-        if (node == null || node.isEmpty() || aUser == null || aUser.isEmpty()) {
-            log.error("Aspera is enabled but not properly configured.  Using HTTPS transfers instead.");
+        if (!StringUtils.isNoneBlank(_asperaProjectPrefs.getAsperaNodeUrl(projectId),
+                _asperaProjectPrefs.getAsperaNodeUser(projectId))) {
+            log.error("Aspera is enabled for project {} but not properly configured; using another transport.",
+                    projectId);
             return false;
         }
-        log.info("Using Aspera for the data transfer method.");
         return true;
     }
 
+    /**
+     * Uploads with Aspera and imports by path; falls back to HTTPS on any
+     * Aspera failure.
+     *
+     * @param projectId  the local (source) project id
+     * @param connection the remote connection to the destination XNAT
+     * @param xar        the XAR file to send
+     * @return the destination's response
+     * @throws Exception if the HTTPS fallback fails
+     */
     @Override
     public RemoteConnectionResponse send(final String projectId, final RemoteConnection connection, final File xar) throws Exception {
-        int retryCount = 0;
-        boolean uploadSuccess = false;
-        boolean exceptionOnHttpSend = false;
         try {
-            while (!uploadSuccess && retryCount <= ASPERA_RETRY) {
-                uploadSuccess = _aspera.upload(projectId, xar);
-                retryCount += 1;
+            for (int attempt = 0; attempt <= ASPERA_RETRY; attempt++) {
+                if (_aspera.upload(projectId, xar)) {
+                    return _manager.importXar(connection,
+                            _asperaProjectPrefs.getDestinationDirectory(projectId) + File.separator + xar.getName());
+                }
             }
-            if (uploadSuccess) {
-                final String xarPath = _asperaProjectPrefs.getDestinationDirectory(projectId) +
-                        File.separator + xar.getName();
-                return _manager.importXar(connection, xarPath);
-            } else {
-                log.warn("Aspera upload  and retries failed.  Failing over to standard http send.");
-                exceptionOnHttpSend = true;
-                return _httpsFallback.send(projectId, connection, xar);
-            }
+            log.warn("Aspera upload and retries failed; falling back to HTTPS.");
         } catch (Exception e) {
-            log.debug(ExceptionUtils.getStackTrace(e));
-            if (!exceptionOnHttpSend) {
-                log.warn("Aspera upload failed with an exception.  Failing over to standard http send.");
-                return _httpsFallback.send(projectId, connection, xar);
-            } else {
-                throw e;
-            }
+            log.warn("Aspera transfer failed; falling back to HTTPS.", e);
         }
+        return _httpsFallback.send(projectId, connection, xar);
     }
 }

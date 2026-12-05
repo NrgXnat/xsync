@@ -10,7 +10,6 @@ import org.nrg.xapi.exceptions.DataFormatException;
 import org.nrg.xapi.exceptions.NotFoundException;
 import org.nrg.xapi.rest.AuthDelegate;
 import org.nrg.xft.exception.InvalidValueException;
-import org.nrg.xsync.pojo.TransportInfo;
 import org.nrg.xsync.pojo.WhitelistSitePojo;
 import org.nrg.xsync.pojo.XsyncSitePreferencesPojo;
 import org.nrg.xsync.security.XsyncAdministratorUserAuthorization;
@@ -30,6 +29,8 @@ import org.nrg.xsync.aspera.AsperaSitePrefs;
 import org.nrg.xsync.aspera.AsperaSitePrefsInfo;
 import org.nrg.xsync.components.XsyncSitePreferencesBean;
 import org.nrg.xsync.services.local.XsyncConfigurationService;
+import org.nrg.xsync.transport.SiteTransportPolicy;
+import org.nrg.xsync.transport.TransportInfo;
 import org.nrg.xsync.transport.XarSenderResolver;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -125,43 +126,51 @@ public class XsyncPreferencesController extends AbstractXapiRestController {
 
 	@XapiRequestMapping(value = "xsyncSitePreferences/transports", method =
 			RequestMethod.GET,	produces = MediaType.APPLICATION_JSON_VALUE)
-	@ApiOperation(value = "The registered XAR transports and their site-wide enablement, for the admin UI that "
-			+ "presents a per-transport enable control. The baseline transport (HTTPS) is flagged and is always "
-			+ "enabled.", responseContainer = "List", response = TransportInfo.class)
+	@ApiOperation(value = "The registered XAR transports and their site-wide enablement. The baseline (HTTPS) is "
+			+ "flagged and always enabled.", responseContainer = "List", response = TransportInfo.class)
 	@ApiResponses({ @ApiResponse(code = 200, message = "Transports returned."),
 			@ApiResponse(code = 500, message = "Unexpected error") })
 	public List<TransportInfo> getTransports() {
 		return xarSenderResolver.registered().stream()
-				.map(sender -> new TransportInfo(sender, prefs.isTransportEnabled(sender.transportId())))
+				.map(sender -> TransportInfo.of(sender, prefs.isTransportEnabled(sender.transportId())))
 				.toList();
 	}
 
 	@XapiRequestMapping(value = "xsyncSitePreferences/transportEnabled/{transport}", method =
 			RequestMethod.GET,	produces = MediaType.APPLICATION_JSON_VALUE)
-	@ApiOperation(value = "Whether a named transport (e.g. 'aspera') is permitted site-wide for transfer "
-			+ "selection — the authoritative gate the XSync transport resolver consults. Opt-in: optional transports "
-			+ "are disabled until an admin enables them; the baseline HTTPS transport is always enabled.")
+	@ApiOperation(value = "Whether a transport is enabled site-wide. Optional transports are off by default; "
+			+ "HTTPS is always on.")
 	@ApiResponses({ @ApiResponse(code = 200, message = "Transport enablement returned."),
+			@ApiResponse(code = 400, message = "No registered transport has the given id."),
 			@ApiResponse(code = 500, message = "Unexpected error") })
-	public boolean getTransportEnabled(@PathVariable("transport") final String transportId) {
+	public boolean getTransportEnabled(@PathVariable("transport") final String transportId)
+			throws NotFoundException {
+		requireRegistered(transportId);
 		return prefs.isTransportEnabled(transportId);
 	}
 
 	@AuthDelegate(XsyncAdministratorUserAuthorization.class)
 	@XapiRequestMapping(value = "xsyncSitePreferences/transportEnabled/{transport}", method = RequestMethod.PUT,
 			consumes = MediaType.APPLICATION_JSON_VALUE, restrictTo = AccessLevel.Authorizer)
-	@ApiOperation(value = "Enable or disable a named transport site-wide. Optional transports (e.g. 'aspera') "
-			+ "are opt-in (disabled by default); this is how an admin turns one on.")
+	@ApiOperation(value = "Enable or disable an optional transport site-wide. The baseline (HTTPS) cannot be "
+			+ "changed.")
 	@ApiResponses({ @ApiResponse(code = 200, message = "Transport enablement set."),
-			@ApiResponse(code = 404, message = "No registered transport has the given id."),
+			@ApiResponse(code = 400, message = "Unregistered transport id, or the baseline transport."),
 			@ApiResponse(code = 403, message = "Not authorized."),
 			@ApiResponse(code = 500, message = "Unexpected error") })
 	public void setTransportEnabled(@PathVariable("transport") final String transportId,
-			@RequestBody final boolean enabled) throws NotFoundException {
+			@RequestBody final boolean enabled) throws NotFoundException, InvalidValueException {
+		requireRegistered(transportId);
+		if (SiteTransportPolicy.BASELINE_TRANSPORT_ID.equals(transportId)) {
+			throw new InvalidValueException("The baseline transport '" + transportId + "' is always enabled.");
+		}
+		prefs.setTransportEnabled(transportId, enabled);
+	}
+
+	private void requireRegistered(final String transportId) throws NotFoundException {
 		if (!xarSenderResolver.isRegistered(transportId)) {
 			throw new NotFoundException("No registered transport has id '" + transportId + "'.");
 		}
-		prefs.setTransportEnabled(transportId, enabled);
 	}
 
 	@AuthDelegate(XsyncReadProjectUserAuthority.class)

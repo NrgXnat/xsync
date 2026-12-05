@@ -134,12 +134,9 @@ public class XsyncSitePreferencesBean extends AbstractPreferenceBean implements 
 	}
 
 	/**
-	 * Transports enabled site-wide, as a JSON array of transport ids, e.g.
-	 * {@code ["aspera"]}. Backing store for {@link #isTransportEnabled(String)}.
-	 * Optional transports are opt-in: a transport is disabled unless its id
-	 * appears here. The baseline transport
-	 * ({@value SiteTransportPolicy#BASELINE_TRANSPORT_ID}) is always enabled
-	 * regardless of this list.
+	 * Ids of optional transports enabled site-wide (JSON array). The baseline
+	 * ({@value SiteTransportPolicy#BASELINE_TRANSPORT_ID}) is always enabled and
+	 * need not be listed.
 	 *
 	 * @return the enabled transport ids
 	 */
@@ -162,14 +159,16 @@ public class XsyncSitePreferencesBean extends AbstractPreferenceBean implements 
 	}
 
 	/**
-	 * Enable or disable a transport site-wide. Optional transports (e.g. Aspera)
-	 * are opt-in — disabled until enabled here. The baseline HTTPS transport is
-	 * always enabled; a request to disable it has no effect.
+	 * Enables or disables an optional transport site-wide. Ignored for the
+	 * baseline, which is always enabled.
 	 *
 	 * @param transportId the transport id (see {@code XarSender.transportId()})
 	 * @param enabled     {@code true} to enable, {@code false} to disable
 	 */
-	public void setTransportEnabled(final String transportId, final boolean enabled) {
+	public synchronized void setTransportEnabled(final String transportId, final boolean enabled) {
+		if (BASELINE_TRANSPORT_ID.equals(transportId)) {
+			return;
+		}
 		final List<String> enabledTransports = new ArrayList<>(getEnabledTransports());
 		if (enabled) {
 			if (!enabledTransports.contains(transportId)) {
